@@ -229,11 +229,6 @@ async function connect() {
   if (SIM) { startSim(); return; }
   if (!window.isSecureContext) { toast('Seite muss über https:// geöffnet sein', 6000); return; }
   if (!navigator.bluetooth) { toast('Dieser Browser kann kein Web Bluetooth – bitte die Seite direkt in Chrome öffnen (nicht Samsung Internet, Firefox oder aus einer App heraus)', 8000); return; }
-  try {
-    if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) {
-      toast('Bluetooth ist aus oder Chrome hat keine Berechtigung „Geräte in der Nähe“', 6000); return;
-    }
-  } catch (e) {}
   toast('Suche Tacho …');
   try {
     dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'MotoTacho' }, { services: [SVC] }], optionalServices: [SVC] });
