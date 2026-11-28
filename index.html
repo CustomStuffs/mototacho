@@ -234,6 +234,11 @@ async function connect() {
     dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'MotoTacho' }, { services: [SVC] }], optionalServices: [SVC] });
   } catch (e) {
     if (/cancel/i.test(e.message)) return;           // Auswahl abgebrochen
+    if (/globally disabled/i.test(e.message)) {
+      toast(navigator.brave ? 'Brave sperrt Bluetooth: brave://flags öffnen, „Web Bluetooth API“ aktivieren, Brave neu starten – oder Chrome nehmen'
+                            : 'Web Bluetooth ist in diesem Browser abgeschaltet – bitte Chrome verwenden', 12000);
+      return;
+    }
     toast('Bluetooth-Fehler: ' + e.name + ' – ' + e.message, 10000);
     return;
   }
