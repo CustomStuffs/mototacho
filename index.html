@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>MotoTacho</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root {
+  --bg: #0b0d10; --card: #15181d; --card2: #1d2128; --line: #2a2f37;
+  --text: #f2f4f7; --muted: #8a919c; --accent: #16a6ff;
+  --green: #2bdb6a; --yellow: #ffc400; --red: #ff3b30;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top)); }
+header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .3px; }
+main { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
+nav { display: flex; border-top: 1px solid var(--line); background: var(--card); padding-bottom: env(safe-area-inset-bottom); }
+nav button { flex: 1; background: none; border: 0; color: var(--muted); padding: 10px 0 8px; font: inherit; font-size: 12px; }
+nav button svg { display: block; margin: 0 auto 2px; width: 24px; height: 24px; }
+nav button.on { color: var(--accent); }
+section { display: none; }
+section.on { display: block; }
+
+.pill { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 600;
+  background: var(--accent); color: #001522; }
+.pill.ok { background: rgba(43,219,106,.15); color: var(--green); }
+.pill.wait { background: var(--card2); color: var(--muted); }
+
+.card { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid .card { margin: 0; }
+.stat { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat small { font-size: 15px; color: var(--muted); font-weight: 600; margin-left: 3px; }
+.reset { float: right; background: var(--card2); color: var(--muted); border: 0; border-radius: 8px; padding: 3px 9px; font: inherit; font-size: 12px; }
+
+.speed { text-align: center; padding: 18px 0 6px; }
+.speed .num { font-size: 120px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -3px; }
+.speed .unit { color: var(--muted); font-weight: 600; }
+.bar { height: 10px; background: var(--card2); border-radius: 5px; overflow: hidden; margin: 14px 0 4px; }
+.bar div { height: 100%; width: 0; background: var(--green); border-radius: 5px; transition: width .2s; }
+.gpsline { display: flex; justify-content: center; gap: 18px; color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+.gpsline b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font: inherit; font-weight: 700; font-size: 16px;
+  background: var(--accent); color: #001522; margin-top: 10px; }
+.btn.sec { background: var(--card2); color: var(--text); }
+.btn.rec { background: var(--red); color: #fff; }
+.btn:disabled { opacity: .4; }
+.row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); gap: 12px; }
+.row:last-child { border-bottom: 0; }
+.row label { color: var(--muted); }
+.row input[type=number] { width: 120px; background: var(--card2); border: 1px solid var(--line); color: var(--text); border-radius: 10px;
+  padding: 9px 10px; font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+.switch { position: relative; width: 50px; height: 30px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: var(--card2); border-radius: 15px; transition: .2s; }
+.switch span::after { content: ""; position: absolute; width: 24px; height: 24px; left: 3px; top: 3px; background: var(--muted); border-radius: 50%; transition: .2s; }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(20px); background: #fff; }
+.hint { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+.warn { color: var(--yellow); font-size: 14px; margin: 8px 0 0; }
+.big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#map, #liveMap { height: 300px; border-radius: 16px; margin-bottom: 12px; background: var(--card); }
+#liveMap { height: 220px; }
+.ride { display: flex; justify-content: space-between; align-items: center; }
+.ride b { display: block; }
+.ride span { color: var(--muted); font-size: 14px; }
+.chev { color: var(--muted); font-size: 22px; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: 84px; background: var(--card2); padding: 12px 16px; border-radius: 12px;
+  opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; }
+.toast.on { opacity: 1; }
+.leaflet-container { background: #1a1d22; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MotoTacho</h1>
+  <button id="conn" class="pill">Verbinden</button>
+</header>
+
+<main>
+  <!-- ============ LIVE ============ -->
+  <section id="s-live" class="on">
+    <div class="speed">
+      <div class="num" id="kmh">–</div>
+      <div class="unit">km/h</div>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="gpsline">
+      <span>GPS <b id="gpsKmh">–</b> km/h</span>
+      <span>Abw. <b id="dev">–</b></span>
+      <span>±<b id="gpsAcc">–</b> m</span>
+    </div>
+    <div class="grid">
+      <div class="card"><h2>Trip A <button class="reset" data-cmd="1">0</button></h2><div class="stat"><span id="tripA">–</span><small>km</small></div></div>
+      <div class="card"><h2>Trip B <button class="reset" data-cmd="2">0</button></h2><div class="stat"><span id="tripB">–</span><small>km</small></div></div>
+      <div class="card"><h2>Schnitt A</h2><div class="stat"><span id="avg">–</span><small>km/h</small></div></div>
+      <div class="card"><h2>Max <button class="reset" data-cmd="3">0</button></h2><div class="stat"><span id="max">–</span><small>km/h</small></div></div>
+      <div class="card" style="grid-column: span 2"><h2>Gesamt</h2><div class="stat"><span id="odo">–</span><small>km</small></div></div>
+    </div>
+    <p class="warn" id="demoWarn" hidden>Der Tacho läuft im Demo-Modus (simulierte Werte).</p>
+  </section>
+
+  <!-- ============ FAHRTEN ============ -->
+  <section id="s-rides">
+    <div class="card">
+      <h2>Aufnahme</h2>
+      <div class="grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 8px">
+        <div><div class="stat" id="recTime">0:00</div><span class="hint">Dauer</span></div>
+        <div><div class="stat" id="recDist">0.0</div><span class="hint">km</span></div>
+        <div><div class="stat" id="recPts">0</div><span class="hint">Punkte</span></div>
+      </div>
+      <button class="btn" id="recBtn">Aufnahme starten</button>
+      <p class="hint">Bildschirm bleibt während der Aufnahme an. Bei gesperrtem Handy pausiert die Aufzeichnung.</p>
+    </div>
+    <div id="liveMap" hidden></div>
+    <div id="rideDetail" hidden>
+      <div id="map"></div>
+      <div class="card">
+        <h2 id="rdTitle">Fahrt</h2>
+        <div class="grid" style="gap: 8px">
+          <div><div class="stat" id="rdDist">–</div><span class="hint">km (GPS)</span></div>
+          <div><div class="stat" id="rdTime">–</div><span class="hint">Dauer</span></div>
+          <div><div class="stat" id="rdAvg">–</div><span class="hint">Ø km/h (in Fahrt)</span></div>
+          <div><div class="stat" id="rdMax">–</div><span class="hint">Max km/h (GPS)</span></div>
+        </div>
+        <button class="btn sec" id="rdGpx">Als GPX exportieren</button>
+        <button class="btn sec" id="rdClose">Zurück zur Liste</button>
+        <button class="btn sec" id="rdDel" style="color: var(--red)">Fahrt löschen</button>
+      </div>
+    </div>
+    <div id="rideList"></div>
+  </section>
+
+  <!-- ============ ABGLEICH ============ -->
+  <section id="s-cal">
+    <div class="card">
+      <h2>GPS-Abgleich</h2>
+      <p class="hint" style="margin-top: 0">Fahre eine möglichst gerade Strecke von mindestens 2 km bei freier Sicht zum Himmel.
+        Die App vergleicht die GPS-Strecke mit der Strecke des Tachos und berechnet den richtigen Radumfang.</p>
+      <div class="grid" style="gap: 8px; margin-top: 12px">
+        <div><div class="stat" id="calGps">0.000</div><span class="hint">km GPS</span></div>
+        <div><div class="stat" id="calTacho">0.000</div><span class="hint">km Tacho</span></div>
+      </div>
+      <button class="btn" id="calBtn">Abgleich starten</button>
+      <p class="warn" id="calWarn" hidden></p>
+    </div>
+    <div class="card" id="calResult" hidden>
+      <h2>Ergebnis</h2>
+      <div class="row"><label>Abweichung</label><b id="calDev">–</b></div>
+      <div class="row"><label>Radumfang bisher</label><b id="calOld">–</b></div>
+      <div class="row"><label>Radumfang neu</label><b id="calNew" style="color: var(--accent)">–</b></div>
+      <button class="btn" id="calApply">Neuen Radumfang übernehmen</button>
+    </div>
+  </section>
+
+  <!-- ============ EINSTELLUNGEN ============ -->
+  <section id="s-set">
+    <div class="card">
+      <h2>Tacho</h2>
+      <div class="row"><label for="setCirc">Radumfang (mm)</label><input type="number" id="setCirc" min="1000" max="3000" step="1"></div>
+      <div class="row"><label for="setMag">Magnete</label><input type="number" id="setMag" min="1" max="8" step="1"></div>
+      <div class="row"><label for="setBar">Balken bis (km/h)</label><input type="number" id="setBar" min="60" max="300" step="20"></div>
+      <div class="row"><label for="setDemo">Demo-Modus</label><label class="switch"><input type="checkbox" id="setDemo"><span></span></label></div>
+      <button class="btn" id="setSave">Am Tacho speichern</button>
+      <p class="hint">Ohne Verbindung zum Tacho lassen sich die Werte nicht speichern.</p>
+    </div>
+    <div class="card">
+      <h2>Info</h2>
+      <p class="hint" style="margin: 0">Diese App verbindet sich per Bluetooth mit dem Tacho „MotoTacho“. Fahrten werden nur auf diesem Handy gespeichert.
+        Web Bluetooth läuft in Chrome auf Android.</p>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="live" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/></svg>Live</button>
+  <button data-tab="rides"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Fahrten</button>
+  <button data-tab="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Abgleich</button>
+  <button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Einstellungen</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ------------------------------------------------------------ Protokoll (siehe firmware/tacho/app.cpp)
+const SVC  = '7ac41000-3c1e-4b8e-9a51-6d6f746f7461';
+const LIVE = '7ac41001-3c1e-4b8e-9a51-6d6f746f7461';
+const SET  = '7ac41002-3c1e-4b8e-9a51-6d6f746f7461';
+const CMD  = '7ac41003-3c1e-4b8e-9a51-6d6f746f7461';
+const SIM = new URLSearchParams(location.search).has('sim');   // ?sim = ohne Tacho testen
+
+const $ = id => document.getElementById(id);
+const t = { kmh: null, max: 0, odo: 0, a: 0, b: 0, as: 0 };          // Tacho
+const cfg = { circ: 1950, mag: 1, demo: 0, bar: 160, known: false };
+const gps = { kmh: null, acc: null, last: null };
+let dev = null, chLive = null, chSet = null, chCmd = null, wantConnected = false;
+
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2500);
+}
+
+// ------------------------------------------------------------ Tabs
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === 's-' + b.dataset.tab));
+  if (b.dataset.tab === 'rides') { showRides(); setTimeout(() => { liveMap && liveMap.invalidateSize(); detailMap && detailMap.invalidateSize(); }, 50); }
+  if (b.dataset.tab === 'set') fillSettings();
+});
+
+// ------------------------------------------------------------ Bluetooth
+function setConnUi(state) {
+  const b = $('conn');
+  b.className = 'pill' + (state === 'ok' ? ' ok' : state === 'wait' ? ' wait' : '');
+  b.textContent = state === 'ok' ? 'Verbunden' : state === 'wait' ? 'Verbinde …' : 'Verbinden';
+}
+
+async function connect() {
+  if (SIM) { startSim(); return; }
+  if (!navigator.bluetooth) { toast('Kein Web Bluetooth – bitte Chrome auf Android verwenden'); return; }
+  try {
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'MotoTacho' }], optionalServices: [SVC] });
+  } catch (e) { return; }                            // Auswahl abgebrochen
+  dev.addEventListener('gattserverdisconnected', onDisconnect);
+  wantConnected = true;
+  await openGatt();
+}
+
+async function openGatt() {
+  setConnUi('wait');
+  try {
+    const srv = await dev.gatt.connect();
+    const s = await srv.getPrimaryService(SVC);
+    [chLive, chSet, chCmd] = await Promise.all([s.getCharacteristic(LIVE), s.getCharacteristic(SET), s.getCharacteristic(CMD)]);
+    chLive.addEventListener('characteristicvaluechanged', e => onLive(e.target.value));
+    chSet.addEventListener('characteristicvaluechanged', e => onSet(e.target.value));
+    await chLive.startNotifications();
+    await chSet.startNotifications();
+    onSet(await chSet.readValue());
+    setConnUi('ok');
+    toast('Mit Tacho verbunden');
+  } catch (e) {
+    setConnUi('');
+    if (wantConnected) setTimeout(() => wantConnected && openGatt(), 3000);
+  }
+}
+
+function onDisconnect() {
+  chLive = chSet = chCmd = null;
+  setConnUi('');
+  t.kmh = null; render();
+  if (wantConnected) { toast('Verbindung verloren – verbinde neu …'); setTimeout(() => wantConnected && openGatt(), 1500); }
+}
+
+$('conn').onclick = () => {
+  if (chLive || simTimer) {
+    wantConnected = false;
+    if (simTimer) { clearInterval(simTimer); simTimer = null; setConnUi(''); t.kmh = null; render(); }
+    else dev.gatt.disconnect();
+  } else connect();
+};
+
+function onLive(dv) {
+  t.kmh = dv.getUint16(0, true) / 10;
+  t.max = dv.getUint16(2, true) / 10;
+  t.odo = dv.getUint32(4, true);
+  t.a = dv.getUint32(8, true);
+  t.b = dv.getUint32(12, true);
+  t.as = dv.getUint32(16, true);
+  onTachoSample();
+  render();
+}
+
+function onSet(dv) {
+  cfg.circ = dv.getUint16(0, true);
+  cfg.mag = dv.getUint8(2);
+  cfg.demo = dv.getUint8(3);
+  cfg.bar = dv.getUint16(4, true);
+  cfg.known = true;
+  $('demoWarn').hidden = !cfg.demo;
+  if (document.querySelector('#s-set.on')) fillSettings();
+}
+
+async function writeSettings(c) {
+  const b = new DataView(new ArrayBuffer(8));
+  b.setUint16(0, c.circ, true); b.setUint8(2, c.mag); b.setUint8(3, c.demo ? 1 : 0); b.setUint16(4, c.bar, true);
+  if (SIM) { onSet(b); return true; }
+  if (!chSet) { toast('Nicht mit dem Tacho verbunden'); return false; }
+  await chSet.writeValueWithResponse(b.buffer);
+  return true;
+}
+
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = async () => {
+  if (SIM) { const k = { 1: 'a', 2: 'b', 3: 'max' }[b.dataset.cmd]; t[k] = 0; if (k === 'a') t.as = 0; render(); return; }
+  if (!chCmd) { toast('Nicht mit dem Tacho verbunden'); return; }
+  await chCmd.writeValueWithResponse(new Uint8Array([+b.dataset.cmd]));
+  toast('Zurückgesetzt');
+});
+
+// ------------------------------------------------------------ Anzeige
+const fmtKm = m => (m / 1000).toFixed(1);
+function render() {
+  const has = t.kmh !== null;
+  $('kmh').textContent = has ? Math.round(t.kmh) : '–';
+  const pct = has ? Math.min(100, t.kmh / cfg.bar * 100) : 0;
+  $('bar').style.width = pct + '%';
+  $('bar').style.background = pct < 60 ? 'var(--green)' : pct < 85 ? 'var(--yellow)' : 'var(--red)';
+  $('tripA').textContent = has ? fmtKm(t.a) : '–';
+  $('tripB').textContent = has ? fmtKm(t.b) : '–';
+  $('avg').textContent = has ? (t.as > 1 ? Math.round(t.a / t.as * 3.6) : 0) : '–';
+  $('max').textContent = has ? Math.round(t.max) : '–';
+  $('odo').textContent = has ? Math.floor(t.odo / 1000) : '–';
+  $('gpsKmh').textContent = gps.kmh === null ? '–' : Math.round(gps.kmh);
+  $('gpsAcc').textContent = gps.acc === null ? '–' : Math.round(gps.acc);
+  $('dev').textContent = has && gps.kmh > 15 ? ((t.kmh / gps.kmh - 1) * 100).toFixed(1).replace('-', '−') + ' %' : '–';
+}
+
+// ------------------------------------------------------------ GPS
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+let gpsWatch = null;
+function startGps() {
+  if (gpsWatch !== null || !navigator.geolocation) return;
+  gpsWatch = navigator.geolocation.watchPosition(onGps, e => toast('GPS: ' + e.message),
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+}
+
+function onGps(pos) {
+  const p = { lat: pos.coords.latitude, lon: pos.coords.longitude, t: pos.timestamp, acc: pos.coords.accuracy };
+  let kmh = pos.coords.speed !== null && !isNaN(pos.coords.speed) ? pos.coords.speed * 3.6 : null;
+  if (kmh === null && gps.last) {
+    const dt = (p.t - gps.last.t) / 1000;
+    if (dt > 0) kmh = haversine(gps.last, p) / dt * 3.6;
+  }
+  const prev = gps.last;
+  gps.kmh = kmh; gps.acc = p.acc; gps.last = p;
+  onGpsSample(prev, p, kmh);
+  render();
+}
+
+// ------------------------------------------------------------ Abgleich
+const cal = { on: false, gpsM: 0, odo0: 0, odoNow: 0, newCirc: 0 };
+
+function onGpsSample(prev, p, kmh) {
+  if (cal.on && prev && p.acc <= 15 && prev.acc <= 15 && kmh !== null && kmh > 15) cal.gpsM += haversine(prev, p);
+  if (rec) recordPoint(p, kmh);
+  updateCalUi();
+}
+function onTachoSample() { if (cal.on) { cal.odoNow = t.odo; updateCalUi(); } }
+
+function updateCalUi() {
+  $('calGps').textContent = (cal.gpsM / 1000).toFixed(3);
+  $('calTacho').textContent = ((cal.odoNow - cal.odo0) / 1000).toFixed(3);
+}
+
+$('calBtn').onclick = () => {
+  const w = $('calWarn');
+  if (!cal.on) {
+    if (t.kmh === null) { toast('Zuerst mit dem Tacho verbinden'); return; }
+    startGps();
+    Object.assign(cal, { on: true, gpsM: 0, odo0: t.odo, odoNow: t.odo });
+    $('calResult').hidden = true;
+    w.hidden = !cfg.demo; w.textContent = 'Achtung: Der Tacho ist im Demo-Modus, der Abgleich ergibt so keinen Sinn.';
+    $('calBtn').textContent = 'Abgleich beenden';
+    $('calBtn').classList.add('rec');
+    updateCalUi();
+    return;
+  }
+  cal.on = false;
+  $('calBtn').textContent = 'Abgleich starten';
+  $('calBtn').classList.remove('rec');
+  const tachoM = cal.odoNow - cal.odo0;
+  if (tachoM < 300 || cal.gpsM < 300) {
+    w.hidden = false; w.textContent = 'Zu kurze Strecke (mindestens 300 m, besser 2 km). Bitte nochmal.';
+    return;
+  }
+  const f = cal.gpsM / tachoM;
+  cal.newCirc = Math.round(cfg.circ * f);
+  w.hidden = !(tachoM < 2000);
+  w.textContent = 'Strecke unter 2 km – das Ergebnis ist eher ungenau.';
+  $('calDev').textContent = ((1 / f - 1) * 100).toFixed(2).replace('-', '−') + ' %';
+  $('calOld').textContent = cfg.circ + ' mm';
+  $('calNew').textContent = cal.newCirc + ' mm';
+  $('calResult').hidden = false;
+};
+
+$('calApply').onclick = async () => {
+  if (cal.newCirc < 1000 || cal.newCirc > 3000) { toast('Ergebnis unplausibel, bitte wiederholen'); return; }
+  if (await writeSettings({ ...cfg, circ: cal.newCirc })) toast('Radumfang ' + cal.newCirc + ' mm gespeichert');
+};
+
+// ------------------------------------------------------------ Einstellungen
+function fillSettings() {
+  $('setCirc').value = cfg.circ; $('setMag').value = cfg.mag; $('setBar').value = cfg.bar; $('setDemo').checked = !!cfg.demo;
+}
+$('setSave').onclick = async () => {
+  const c = { circ: +$('setCirc').value, mag: +$('setMag').value, bar: +$('setBar').value, demo: $('setDemo').checked };
+  if (!(c.circ >= 1000 && c.circ <= 3000) || !(c.mag >= 1 && c.mag <= 8) || !(c.bar >= 60 && c.bar <= 300)) {
+    toast('Werte außerhalb des Bereichs'); return;
+  }
+  if (await writeSettings(c)) toast('Gespeichert');
+};
+
+// ------------------------------------------------------------ Fahrten (IndexedDB)
+let db = null;
+function openDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('mototacho', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('rides', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const store = mode => db.transaction('rides', mode).objectStore('rides');
+const dbReq = q => new Promise((res, rej) => { q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+const putRide = r => dbReq(store('readwrite').put(r));
+const allRides = () => dbReq(store('readonly').getAll());
+const delRide = id => dbReq(store('readwrite').delete(id));
+
+let rec = null, recTimer = null, wakeLock = null, liveMap = null, liveLine = null;
+
+function rideStats(r) {
+  let dist = 0, moving = 0, max = 0;
+  for (let i = 1; i < r.pts.length; i++) {
+    const a = r.pts[i - 1], b = r.pts[i];
+    const d = haversine({ lat: a[1], lon: a[2] }, { lat: b[1], lon: b[2] });
+    dist += d;
+    if (b[3] !== null && b[3] > 3) moving += (b[0] - a[0]) / 1000;
+    if (b[3] !== null) max = Math.max(max, b[3]);
+  }
+  return { dist, moving, max, dur: r.pts.length ? (r.pts[r.pts.length - 1][0] - r.pts[0][0]) / 1000 : 0 };
+}
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+
+function recordPoint(p, kmh) {
+  if (p.acc > 30) return;                                   // ungenaue Punkte verwerfen
+  rec.pts.push([p.t, +p.lat.toFixed(6), +p.lon.toFixed(6), kmh === null ? null : +kmh.toFixed(1), t.kmh, Math.round(p.acc)]);
+  if (liveLine) { liveLine.addLatLng([p.lat, p.lon]); liveMap.panTo([p.lat, p.lon]); }
+  updateRecUi();
+}
+
+function updateRecUi() {
+  if (!rec) return;
+  const s = rideStats(rec);
+  $('recTime').textContent = fmtDur((Date.now() - rec.id) / 1000);
+  $('recDist').textContent = (s.dist / 1000).toFixed(1);
+  $('recPts').textContent = rec.pts.length;
+}
+
+async function startRec() {
+  startGps();
+  rec = { id: Date.now(), pts: [], odo0: t.kmh !== null ? t.odo : null };
+  $('recBtn').textContent = 'Aufnahme beenden'; $('recBtn').classList.add('rec');
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  $('liveMap').hidden = false; $('rideDetail').hidden = true;
+  if (!liveMap) {
+    liveMap = L.map('liveMap', { zoomControl: false, attributionControl: true }).setView([47.37, 8.54], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(liveMap);
+  }
+  liveLine && liveLine.remove();
+  liveLine = L.polyline([], { color: '#16a6ff', weight: 5 }).addTo(liveMap);
+  setTimeout(() => liveMap.invalidateSize(), 50);
+  recTimer = setInterval(() => { updateRecUi(); if (rec.pts.length) putRide(rec); }, 1000);
+}
+
+async function stopRec() {
+  clearInterval(recTimer);
+  const r = rec; rec = null;
+  r.odo1 = t.kmh !== null ? t.odo : null;
+  $('recBtn').textContent = 'Aufnahme starten'; $('recBtn').classList.remove('rec');
+  wakeLock && wakeLock.release(); wakeLock = null;
+  $('liveMap').hidden = true;
+  if (r.pts.length > 1) { await putRide(r); toast('Fahrt gespeichert'); }
+  else { await delRide(r.id); toast('Keine GPS-Punkte aufgezeichnet'); }
+  showRides();
+}
+
+$('recBtn').onclick = () => rec ? stopRec() : startRec();
+document.addEventListener('visibilitychange', async () => {
+  if (rec && document.visibilityState === 'visible' && !wakeLock) try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  if (document.visibilityState === 'hidden') wakeLock = null;
+});
+
+async function showRides() {
+  if (!db) return;
+  const rides = (await allRides()).filter(r => !rec || r.id !== rec.id).sort((a, b) => b.id - a.id);
+  const list = $('rideList');
+  list.innerHTML = rides.length ? '' : '<p class="hint" style="text-align:center">Noch keine Fahrten aufgezeichnet.</p>';
+  for (const r of rides) {
+    const s = rideStats(r);
+    const d = new Date(r.id);
+    const el = document.createElement('div');
+    el.className = 'card ride';
+    el.innerHTML = `<div><b>${d.toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</b>
+      <span>${(s.dist / 1000).toFixed(1)} km · ${fmtDur(s.dur)} · max ${Math.round(s.max)} km/h</span></div><div class="chev">›</div>`;
+    el.onclick = () => openRide(r);
+    list.appendChild(el);
+  }
+}
+
+let detailMap = null, detailLayer = null, openRideId = null;
+function openRide(r) {
+  openRideId = r.id;
+  $('rideDetail').hidden = false;
+  $('rideList').hidden = true;
+  const s = rideStats(r);
+  const d = new Date(r.id);
+  $('rdTitle').textContent = d.toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' });
+  $('rdDist').textContent = (s.dist / 1000).toFixed(1);
+  $('rdTime').textContent = fmtDur(s.dur);
+  $('rdAvg').textContent = s.moving > 0 ? Math.round(s.dist / s.moving * 3.6) : '–';
+  $('rdMax').textContent = Math.round(s.max);
+  if (!detailMap) {
+    detailMap = L.map('map', { zoomControl: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(detailMap);
+  }
+  detailLayer && detailLayer.remove();
+  detailLayer = L.layerGroup().addTo(detailMap);
+  const maxBar = cfg.bar || 160;
+  for (let i = 1; i < r.pts.length; i++) {                  // Farbe nach Tempo
+    const a = r.pts[i - 1], b = r.pts[i], v = (b[3] || 0) / maxBar;
+    L.polyline([[a[1], a[2]], [b[1], b[2]]], { color: v < .6 ? '#2bdb6a' : v < .85 ? '#ffc400' : '#ff3b30', weight: 5 }).addTo(detailLayer);
+  }
+  setTimeout(() => {
+    detailMap.invalidateSize();
+    detailMap.fitBounds(L.latLngBounds(r.pts.map(p => [p[1], p[2]])), { padding: [20, 20] });
+  }, 50);
+  $('rdGpx').onclick = () => exportGpx(r);
+  $('rdDel').onclick = async () => { await delRide(r.id); closeRide(); toast('Fahrt gelöscht'); };
+}
+function closeRide() { $('rideDetail').hidden = true; $('rideList').hidden = false; showRides(); }
+$('rdClose').onclick = closeRide;
+
+function exportGpx(r) {
+  const pts = r.pts.map(p => `<trkpt lat="${p[1]}" lon="${p[2]}"><time>${new Date(p[0]).toISOString()}</time></trkpt>`).join('\n');
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="MotoTacho" xmlns="http://www.topografix.com/GPX/1/1">
+<trk><name>MotoTacho ${new Date(r.id).toISOString().slice(0, 16)}</name><trkseg>
+${pts}
+</trkseg></trk></gpx>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
+  a.download = `mototacho-${new Date(r.id).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.gpx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// ------------------------------------------------------------ Simulation (?sim)
+let simTimer = null;
+function startSim() {
+  let ts = 0;
+  Object.assign(t, { odo: 12345000, a: 0, b: 54000, as: 0, max: 0 });
+  onSet(new DataView(new Uint16Array([1950, 1 | (1 << 8), 160, 0]).buffer));
+  setConnUi('ok');
+  simTimer = setInterval(() => {
+    ts += .2;
+    const v = Math.max(0, 70 + 50 * Math.sin(ts / 6));
+    t.kmh = v; t.max = Math.max(t.max, v);
+    const m = v / 3.6 * .2; t.odo += m; t.a += m; t.b += m; if (v > 0) t.as += .2;
+    onTachoSample(); render();
+  }, 200);
+}
+
+// ------------------------------------------------------------ Start
+openDb().then(d => { db = d; showRides(); }).catch(() => toast('Speicher nicht verfügbar'));
+startGps();
+render();
+if (SIM) startSim();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
