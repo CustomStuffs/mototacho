@@ -205,9 +205,9 @@ const cfg = { circ: 1950, mag: 1, demo: 0, bar: 160, known: false };
 const gps = { kmh: null, acc: null, last: null };
 let dev = null, chLive = null, chSet = null, chCmd = null, wantConnected = false;
 
-function toast(msg) {
+function toast(msg, ms = 2500) {
   const el = $('toast'); el.textContent = msg; el.classList.add('on');
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2500);
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms);
 }
 
 // ------------------------------------------------------------ Tabs
@@ -227,10 +227,21 @@ function setConnUi(state) {
 
 async function connect() {
   if (SIM) { startSim(); return; }
-  if (!navigator.bluetooth) { toast('Kein Web Bluetooth – bitte Chrome auf Android verwenden'); return; }
+  if (!window.isSecureContext) { toast('Seite muss über https:// geöffnet sein', 6000); return; }
+  if (!navigator.bluetooth) { toast('Dieser Browser kann kein Web Bluetooth – bitte die Seite direkt in Chrome öffnen (nicht Samsung Internet, Firefox oder aus einer App heraus)', 8000); return; }
   try {
-    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'MotoTacho' }], optionalServices: [SVC] });
-  } catch (e) { return; }                            // Auswahl abgebrochen
+    if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability())) {
+      toast('Bluetooth ist aus oder Chrome hat keine Berechtigung „Geräte in der Nähe“', 6000); return;
+    }
+  } catch (e) {}
+  toast('Suche Tacho …');
+  try {
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'MotoTacho' }, { services: [SVC] }], optionalServices: [SVC] });
+  } catch (e) {
+    if (/cancel/i.test(e.message)) return;           // Auswahl abgebrochen
+    toast('Bluetooth-Fehler: ' + e.name + ' – ' + e.message, 10000);
+    return;
+  }
   dev.addEventListener('gattserverdisconnected', onDisconnect);
   wantConnected = true;
   await openGatt();
@@ -251,6 +262,7 @@ async function openGatt() {
     toast('Mit Tacho verbunden');
   } catch (e) {
     setConnUi('');
+    toast('Verbindung fehlgeschlagen: ' + e.message, 6000);
     if (wantConnected) setTimeout(() => wantConnected && openGatt(), 3000);
   }
 }
